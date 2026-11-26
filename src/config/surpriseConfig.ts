@@ -12,10 +12,7 @@ export interface SurpriseConfig {
   voiceHeading: string;
   voiceTitle: string;
   voiceSubtitle: string;
-  /**
-   * Optional path to a static audio file placed in `/public/` (for example: "/voice-message.mp3")
-   * or a base64 data URL uploaded in the browser.
-   */
+  /** Shared API audio path, static public file path, or legacy browser data URL. */
   audioDataUrl: string | null;
   audioFileName: string | null;
   finalHeading: string;
@@ -29,7 +26,7 @@ export interface SurpriseConfig {
  */
 export const DEFAULT_SURPRISE_CONFIG: SurpriseConfig = {
   recipientName: 'Ayisha Sahla',
-  senderName: 'Your truly sorry friend',
+  senderName: 'Your truly sorry Jijuu',
   welcomeSubtitle: 'Okay, before you get any angrier, I have something to show you...',
   welcomeButtonText: 'Open your surprise',
   letterHeading: 'First, let me say something...',
@@ -59,42 +56,33 @@ export const DEFAULT_SURPRISE_CONFIG: SurpriseConfig = {
 
 const STORAGE_KEY = 'little_surprise_config_v2';
 
-export function loadSurpriseConfig(): SurpriseConfig {
-  let base: SurpriseConfig = { ...DEFAULT_SURPRISE_CONFIG };
-
+export function loadLocallySavedConfig(): SurpriseConfig | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SurpriseConfig>;
-      base = {
-        ...base,
+      return {
+        ...DEFAULT_SURPRISE_CONFIG,
         ...parsed,
         letterParagraphs:
           Array.isArray(parsed.letterParagraphs) && parsed.letterParagraphs.length > 0
             ? parsed.letterParagraphs
-            : base.letterParagraphs,
+            : DEFAULT_SURPRISE_CONFIG.letterParagraphs,
         finalParagraphs:
           Array.isArray(parsed.finalParagraphs) && parsed.finalParagraphs.length > 0
             ? parsed.finalParagraphs
-            : base.finalParagraphs,
+            : DEFAULT_SURPRISE_CONFIG.finalParagraphs,
       };
     }
   } catch {
-    // Ignore malformed local storage
+    return null;
   }
 
-  // Allow sharing a personalized URL like ?to=Aanya
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const nameParam = params.get('to') || params.get('name');
-    if (nameParam && nameParam.trim().length > 0) {
-      base.recipientName = nameParam.trim().slice(0, 40);
-    }
-  } catch {
-    // Ignore URL parsing errors
-  }
+  return null;
+}
 
-  return base;
+export function loadSurpriseConfig(): SurpriseConfig {
+  return loadLocallySavedConfig() ?? { ...DEFAULT_SURPRISE_CONFIG };
 }
 
 export function saveSurpriseConfig(config: SurpriseConfig): boolean {

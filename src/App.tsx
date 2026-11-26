@@ -1,22 +1,25 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  clearSavedConfig,
   DEFAULT_SURPRISE_CONFIG,
+  loadLocallySavedConfig,
   loadSurpriseConfig,
   saveSurpriseConfig,
   type SurpriseConfig,
 } from './config/surpriseConfig';
+import {
+  fetchSharedConfig,
+  saveSharedConfig,
+} from './config/sharedSurprise';
 import { FloatingBotanicals } from './components/FloatingBotanicals';
 import { TopNav } from './components/TopNav';
 import { WelcomeEnvelope } from './components/WelcomeEnvelope';
 import { HandwrittenLetter } from './components/HandwrittenLetter';
 import { FunCardsSection } from './components/FunCardsSection';
-import { VoiceMessagePlayer } from './components/VoiceMessagePlayer';
 import { FinalResponseSection } from './components/FinalResponseSection';
 import { CustomizeDrawer } from './components/CustomizeDrawer';
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 4;
 
 export default function App() {
   const prefersReduced = useReducedMotion();
@@ -28,16 +31,79 @@ export default function App() {
   const [maxUnlockedStep, setMaxUnlockedStep] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  const handleUpdateConfig = (next: SurpriseConfig) => {
+  useEffect(() => {
+    let active = true;
+
+    const loadSharedSettings = async () => {
+      try {
+        const { config: sharedConfig, hasSavedConfig } = await fetchSharedConfig();
+        if (!active) return;
+
+        if (hasSavedConfig) {
+          const currentConfig =
+            sharedConfig.senderName === 'Your truly sorry friend'
+              ? { ...sharedConfig, senderName: DEFAULT_SURPRISE_CONFIG.senderName }
+              : sharedConfig;
+          if (currentConfig !== sharedConfig) await saveSharedConfig(currentConfig);
+          setConfig(currentConfig);
+          saveSurpriseConfig(currentConfig);
+          return;
+        }
+
+        const savedLocalConfig = loadLocallySavedConfig();
+        if (!savedLocalConfig) {
+          setConfig(sharedConfig);
+          saveSurpriseConfig(sharedConfig);
+          return;
+        }
+        const localConfig =
+          savedLocalConfig.senderName === 'Your truly sorry friend'
+            ? { ...savedLocalConfig, senderName: DEFAULT_SURPRISE_CONFIG.senderName }
+            : savedLocalConfig;
+        const initialConfig = {
+          ...localConfig,
+          audioDataUrl: null,
+          audioFileName: null,
+        };
+
+        await saveSharedConfig(initialConfig);
+        if (active) {
+          setConfig(initialConfig);
+          saveSurpriseConfig(initialConfig);
+        }
+      } catch (error) {
+        if (active) {
+          setSyncError(
+            error instanceof Error ? error.message : 'Unable to connect to shared storage.',
+          );
+        }
+      }
+    };
+
+    void loadSharedSettings();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleUpdateConfig = async (next: SurpriseConfig): Promise<boolean> => {
     setConfig(next);
     saveSurpriseConfig(next);
+    try {
+      await saveSharedConfig(next);
+      setSyncError(null);
+      return true;
+    } catch (error) {
+      setSyncError(
+        error instanceof Error ? error.message : 'Unable to save shared settings.',
+      );
+      return false;
+    }
   };
 
-  const handleResetConfig = () => {
-    clearSavedConfig();
-    setConfig({ ...DEFAULT_SURPRISE_CONFIG });
-  };
+  const handleResetConfig = () => handleUpdateConfig({ ...DEFAULT_SURPRISE_CONFIG });
 
   const goToStep = (nextStep: number) => {
     const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, nextStep));
@@ -145,24 +211,6 @@ export default function App() {
             )}
 
             {currentStep === 3 && (
-              <VoiceMessagePlayer
-                heading={config.voiceHeading}
-                title={config.voiceTitle}
-                subtitle={config.voiceSubtitle}
-                audioDataUrl={config.audioDataUrl}
-                audioFileName={config.audioFileName}
-                onAudioChange={(dataUrl, fileName) =>
-                  handleUpdateConfig({
-                    ...config,
-                    audioDataUrl: dataUrl,
-                    audioFileName: fileName,
-                  })
-                }
-                onNextSurprise={() => goToStep(4)}
-              />
-            )}
-
-            {currentStep === 4 && (
               <FinalResponseSection
                 heading={config.finalHeading}
                 paragraphs={config.finalParagraphs}
@@ -177,6 +225,7 @@ export default function App() {
       <CustomizeDrawer
         isOpen={isCustomizeOpen}
         config={config}
+        syncError={syncError}
         onClose={() => setIsCustomizeOpen(false)}
         onUpdateConfig={handleUpdateConfig}
         onResetConfig={handleResetConfig}

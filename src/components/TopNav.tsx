@@ -11,8 +11,7 @@ const STEPS = [
   { id: 0, label: 'Welcome' },
   { id: 1, label: 'Letter' },
   { id: 2, label: 'Smiles' },
-  { id: 3, label: 'Voice' },
-  { id: 4, label: 'Reply' },
+  { id: 3, label: 'Reply' },
 ];
 
 export function TopNav({
@@ -37,7 +36,7 @@ export function TopNav({
             </button>
           )}
           <span className="font-serif-display text-xl font-semibold tracking-tight text-[#2D243B] whitespace-nowrap shrink-0">
-            A Little Surprise
+            Sorry Sil
           </span>
         </div>
 

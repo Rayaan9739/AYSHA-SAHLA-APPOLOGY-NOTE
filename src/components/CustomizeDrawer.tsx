@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Copy, Link2, RotateCcw, Upload, X } from 'lucide-react';
+import { Check, Copy, Link2, RotateCcw, X } from 'lucide-react';
 import { DEFAULT_SURPRISE_CONFIG, type SurpriseConfig } from '../config/surpriseConfig';
 
 interface CustomizeDrawerProps {
   isOpen: boolean;
   config: SurpriseConfig;
+  syncError: string | null;
   onClose: () => void;
-  onUpdateConfig: (next: SurpriseConfig) => void;
-  onResetConfig: () => void;
+  onUpdateConfig: (next: SurpriseConfig) => Promise<boolean>;
+  onResetConfig: () => Promise<boolean>;
 }
 
 export function CustomizeDrawer({
   isOpen,
   config,
+  syncError,
   onClose,
   onUpdateConfig,
   onResetConfig,
@@ -23,12 +25,14 @@ export function CustomizeDrawer({
   const [letterText, setLetterText] = useState(config.letterParagraphs.join('\n\n'));
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     setRecipientName(config.recipientName);
     setSenderName(config.senderName);
     setLetterText(config.letterParagraphs.join('\n\n'));
-  }, [config, isOpen]);
+  }, [isOpen, config.recipientName, config.senderName, config.letterParagraphs]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -39,26 +43,28 @@ export function CustomizeDrawer({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const paragraphs = letterText
       .split(/\n\s*\n/)
       .map((p) => p.trim())
       .filter(Boolean);
 
-    onUpdateConfig({
+    setIsSaving(true);
+    const saved = await onUpdateConfig({
       ...config,
       recipientName: recipientName.trim() || DEFAULT_SURPRISE_CONFIG.recipientName,
       senderName: senderName.trim() || DEFAULT_SURPRISE_CONFIG.senderName,
       letterParagraphs:
         paragraphs.length > 0 ? paragraphs : DEFAULT_SURPRISE_CONFIG.letterParagraphs,
     });
-    onClose();
+    setIsSaving(false);
+    if (saved) onClose();
   };
 
   const handleCopyShareLink = async () => {
-    const cleanName = recipientName.trim() || DEFAULT_SURPRISE_CONFIG.recipientName;
     const url = new URL(window.location.href);
-    url.searchParams.set('to', cleanName);
+    url.searchParams.delete('to');
+    url.searchParams.delete('name');
     try {
       await navigator.clipboard.writeText(url.toString());
       setCopiedLink(true);
@@ -80,7 +86,6 @@ export function CustomizeDrawer({
       senderName: senderName.trim() || DEFAULT_SURPRISE_CONFIG.senderName,
       letterParagraphs:
         paragraphs.length > 0 ? paragraphs : DEFAULT_SURPRISE_CONFIG.letterParagraphs,
-      audioDataUrl: config.audioDataUrl ? '/voice-message.mp3' : null,
     };
 
     try {
@@ -90,21 +95,6 @@ export function CustomizeDrawer({
     } catch {
       // Clipboard fallback ignored
     }
-  };
-
-  const handleAudioFile = (file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUpdateConfig({
-          ...config,
-          audioDataUrl: reader.result,
-          audioFileName: file.name,
-        });
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   return (
@@ -134,7 +124,7 @@ export function CustomizeDrawer({
                   Personalize Surprise
                 </h2>
                 <p className="text-xs text-[#6B5F80]">
-                  Edit the name, letter message, or voice note anytime.
+                  Changes are shared across devices and saved to the cloud.
                 </p>
               </div>
               <button
@@ -199,36 +189,13 @@ export function CustomizeDrawer({
                 />
               </div>
 
-              {/* Voice Audio Quick Upload */}
-              <div className="rounded-2xl border border-[#E6DCF2] bg-white p-4">
-                <p className="text-xs font-semibold text-[#4A386A]">Voice Recording</p>
-                <p className="mt-1 text-xs text-[#6B5F80]">
-                  {config.audioFileName
-                    ? `Current file: ${config.audioFileName}`
-                    : 'No voice file attached yet. Upload MP3, WAV, or M4A.'}
-                </p>
-                <label className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border border-[#DDD1EB] bg-[#F7F2FC] px-4 py-2 text-xs font-medium text-[#4A386A] transition-colors hover:bg-[#EFE7FA]">
-                  <Upload className="h-3.5 w-3.5 text-[#7D5FA8]" aria-hidden="true" />
-                  <span>Choose Audio File</span>
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    className="sr-only"
-                    onChange={(e) => {
-                      handleAudioFile(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              </div>
-
               {/* Share & Vercel Export Helpers */}
               <div className="space-y-2 rounded-2xl border border-[#F2DDD3] bg-[#FDF6F2] p-4">
                 <p className="text-xs font-semibold text-[#8E432A]">
                   Share or Deploy on Vercel
                 </p>
                 <p className="text-xs leading-relaxed text-[#7A5B50]">
-                  Share a link with her name in the URL, or copy the JSON config to paste into{' '}
+                  Share this page to show the same saved settings and audio on every device, or copy the JSON config to paste into{' '}
                   <code className="font-mono text-[11px]">src/config/surpriseConfig.ts</code>.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -242,7 +209,7 @@ export function CustomizeDrawer({
                     ) : (
                       <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    <span>{copiedLink ? 'Link Copied' : 'Copy Personalized Link'}</span>
+                    <span>{copiedLink ? 'Link Copied' : 'Copy Shared Link'}</span>
                   </button>
 
                   <button
@@ -265,10 +232,13 @@ export function CustomizeDrawer({
             <div className="flex items-center justify-between gap-3 border-t border-[#E9DFEE] bg-white px-6 py-4">
               <button
                 type="button"
-                onClick={() => {
-                  onResetConfig();
-                  onClose();
+                onClick={async () => {
+                  setIsSaving(true);
+                  const saved = await onResetConfig();
+                  setIsSaving(false);
+                  if (saved) onClose();
                 }}
+                disabled={isSaving}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium text-[#6B5F80] transition-colors hover:bg-[#F4EEFC] hover:text-[#2D243B] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7D5FA8]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -277,12 +247,18 @@ export function CustomizeDrawer({
 
               <button
                 type="button"
-                onClick={handleApply}
+                onClick={() => void handleApply()}
+                disabled={isSaving}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#7D5FA8] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6D4F98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7D5FA8]"
               >
-                Save Changes
+                {isSaving ? 'Saving…' : 'Save Changes'}
               </button>
             </div>
+            {syncError && (
+              <p className="border-t border-[#F2DDD3] bg-[#FDF6F2] px-6 py-3 text-xs text-[#9B472B]" role="alert">
+                Not synced across devices: {syncError}
+              </p>
+            )}
           </motion.aside>
         </div>
       )}
