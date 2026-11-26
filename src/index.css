@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-hand: "Caveat", cursive;
+
+  --color-ivory: #FCF9F4;
+  --color-ivory-deep: #F5EFE6;
+  --color-lavender-soft: #F2ECF9;
+  --color-lavender-mid: #D8CBEF;
+  --color-lavender-accent: #7D5FA8;
+  --color-lavender-deep: #5B4084;
+  --color-peach-soft: #FDF0EA;
+  --color-peach-mid: #F5CBB8;
+  --color-peach-accent: #D67A59;
+  --color-ink: #2D243B;
+  --color-ink-muted: #625674;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-ivory);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-handwritten {
+  font-family: var(--font-hand);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle archival stationery paper lines */
+.stationery-lined {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 35px,
+    rgba(125, 95, 168, 0.11) 35px,
+    rgba(125, 95, 168, 0.11) 36px
+  );
+  background-position: 0 12px;
+}
+
+/* Subtle botanical paper texture overlay */
+.paper-grain {
+  background-image: radial-gradient(rgba(125, 95, 168, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(214, 122, 89, 0.04) 1px, transparent 0);
+  background-size: 32px 32px;
+  background-position: 0 0, 16px 16px;
+}
